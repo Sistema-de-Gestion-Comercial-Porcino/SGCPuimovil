@@ -53,7 +53,8 @@ fun tonoEntrega(estado: EstadoEnvio?, conforme: Boolean?): Tono = when (estado) 
  * ser responsables de una entrega). Se decide por el permiso y no por el nombre del rol: el rol ADMINISTRACION
  * desapareció con los perfiles jerárquicos y la app había quedado cerrada para ellos.
  */
-fun puedeRepartir(perfil: Perfil): Boolean = "entregas.administrar" in perfil.permisos || "ENTREGA" in perfil.roles
+/** Solo el repartidor (permiso entregas.repartir, API v5.1.8): las cuentas de gestión usan la web. */
+fun puedeRepartir(perfil: Perfil): Boolean = "entregas.repartir" in perfil.permisos
 
 object Enlaces {
     /** «tel:» con solo dígitos y un «+» inicial. Null si no queda un número marcable. */
