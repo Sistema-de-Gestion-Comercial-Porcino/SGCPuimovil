@@ -350,21 +350,12 @@ class MainActivity : Activity() {
         val t = tarjeta()
         val usuario = campo("Usuario", InputType.TYPE_CLASS_TEXT, destino = t)
         val clave = campo("Contraseña", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, destino = t)
-        val preferencias = getSharedPreferences("conexion", MODE_PRIVATE)
-        val guardadaUrl = preferencias.getString("url", BuildConfig.API_BASE_URL) ?: BuildConfig.API_BASE_URL
-        // La dirección del servidor es configuración, no código: se puede cambiar, pero no ocupa la pantalla de entrada.
-        val servidor = fila(t, 8)
-        val resumenServidor = TextView(this).apply { text = "Servidor: $guardadaUrl"; textSize = 12f; setTextColor(Paleta.GRIS) }
-        servidor.addView(resumenServidor, LinearLayout.LayoutParams(0, -2, 1f))
-        val zonaUrl = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val url = campo("Dirección del servidor", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, guardadaUrl, destino = zonaUrl)
-        enlace("Cambiar", servidor, abajo = 0) { zonaUrl.visibility = View.VISIBLE; resumenServidor.text = "Escribe la dirección compartida por el equipo."; url.requestFocus() }
-        t.addView(zonaUrl, LinearLayout.LayoutParams(-1, -2))
+        // El repartidor no escribe la dirección del servidor: viene fija en el APK (SGCP_API_URL al compilar).
         val mensajeError = error(t)
         lateinit var entrar: TextView
         entrar = boton("Ingresar", t) {
             if (usuario.text.isBlank() || clave.text.isBlank()) { mensajeError.mostrar("Completa usuario y contraseña."); return@boton }
-            val direccion = runCatching { Conexion.validar(url.text.toString(), BuildConfig.DEBUG) }.getOrElse { mensajeError.mostrar(it.message ?: "Dirección inválida."); return@boton }
+            val direccion = runCatching { Conexion.validar(BuildConfig.API_BASE_URL, BuildConfig.DEBUG) }.getOrElse { mensajeError.mostrar("La aplicación no tiene configurado el servidor. Avisa al administrador."); return@boton }
             entrar.isEnabled = false; entrar.text = "Conectando…"; mensajeError.mostrar("")
             val llamada = Conexion.crear(direccion).acceder(AccesoPeticion(usuario.text.toString().trim(), clave.text.toString()))
             peticion = llamada
@@ -376,11 +367,11 @@ class MainActivity : Activity() {
                     if (!response.isSuccessful || r == null) { mensajeError.mostrar(mensaje(response)); return }
                     if (!puedeRepartir(r.usuario)) {
                         Conexion.crear(direccion).salir("Bearer " + r.token).enqueue(silencio())
-                        mensajeError.mostrar("Esta aplicación está destinada al personal de reparto."); return
+                        mensajeError.mostrar("Esta aplicación es para los repartidores. Las demás cuentas usan la web."); return
                     }
                     val sesion = SesionGuardada(r.token, r.expira, r.usuario.nombre, direccion, r.usuario.id)
                     try {
-                        almacen.guardar(sesion); preferencias.edit().putString("url", direccion).apply(); clave.text.clear(); entregas(sesion)
+                        almacen.guardar(sesion); clave.text.clear(); entregas(sesion)
                     } catch (e: Exception) {
                         mensajeError.mostrar("No se pudo guardar el acceso en este dispositivo.")
                         Conexion.crear(direccion).salir("Bearer " + r.token).enqueue(silencio())
@@ -390,7 +381,7 @@ class MainActivity : Activity() {
                 override fun onFailure(call: Call<AccesoRespuesta>, t: Throwable) {
                     if (!isDestroyed && !call.isCanceled) {
                         entrar.isEnabled = true; entrar.text = "Ingresar"
-                        mensajeError.mostrar("No se pudo conectar. Revisa internet y la dirección del servidor.")
+                        mensajeError.mostrar("No se pudo conectar con el servidor. Revisa tu conexión a internet.")
                     }
                 }
             })

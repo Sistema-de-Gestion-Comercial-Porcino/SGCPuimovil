@@ -28,25 +28,23 @@ La configuración limita Gradle a un trabajador y 768 MB de heap; evita ejecutar
 
 ## Conectar con la API
 
-En el acceso escribe la URL base, terminada en `/api/v1/`:
-
-- Emulador Android hacia API en el equipo anfitrión: `http://10.0.2.2:5081/api/v1/`.
-- Teléfono físico: `http://IP_DEL_EQUIPO_API:5081/api/v1/` en la misma red; la API debe escuchar en esa interfaz y el firewall permitir la conexión.
-- Servidor desplegado: dirección HTTPS con certificado válido. El teléfono no acepta certificados autofirmados.
-
-También puede configurarse al compilar, para que el APK ya venga apuntando al servidor:
+El repartidor no escribe la dirección del servidor: la pantalla de acceso solo pide usuario y contraseña. La dirección se fija al compilar el APK, con la URL base terminada en `/api/v1/`:
 
 ```bash
-./gradlew assembleDebug -PSGCP_API_URL=https://dominio-del-servidor/api/v1/
+./gradlew assembleDebug -PSGCP_API_URL=http://IP_DEL_EQUIPO_API:5081/api/v1/
 ```
 
-El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. La edición local se conserva en preferencias. Cambiarla no comparte credenciales de forma automática: el usuario debe iniciar sesión de nuevo.
+- Sin `-PSGCP_API_URL`, el APK apunta al emulador: `http://10.0.2.2:5081/api/v1/` (la API en el equipo anfitrión).
+- Teléfono físico en la misma red: `http://IP_DEL_EQUIPO_API:5081/api/v1/`; la API debe escuchar en esa interfaz y el firewall permitir la conexión.
+- Servidor desplegado: dirección HTTPS con certificado válido. El teléfono no acepta certificados autofirmados.
+
+El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. Para cambiar de servidor se compila e instala otro APK.
 
 El APK debug permite HTTP para pruebas en red local. Release solo permite HTTPS. No desactivar la validación de certificados.
 
 ## Funciones
 
-- Acceso contra `POST auth/login` con una cuenta que pueda administrar entregas: el perfil **ENTREGA** y los de gestión que pueden ser responsables de una entrega (ADMINISTRADOR, PROPIETARIO, SUPERADMIN). Se decide por el permiso `entregas.administrar`, no por el nombre del rol.
+- Acceso contra `POST auth/login` solo para el repartidor: la cuenta debe tener el permiso `entregas.repartir` (perfil **ENTREGA**, API v5.1.8). Las cuentas de gestión (Administrador, Propietario, Superadmin) y Ventas usan la web.
 - Token cifrado mediante AES-GCM y clave de Android Keystore; no se guarda la contraseña.
 - Verificación de sesión mediante `GET auth/yo`; sesión vencida requiere nuevo acceso.
 - Cierre mediante API, sin borrar almacenamiento de otras funciones.
@@ -103,7 +101,7 @@ La app ahora tiene **ícono propio** (adaptativo desde Android 8), generado del 
 - **El borrador sobrevive a la cámara.** Si Android cierra la app mientras la cámara está abierta (pasa en teléfonos con poca memoria), al volver se recuperan lo escrito y las fotos.
 - **«Atrás» en el formulario** vuelve a la lista y pregunta antes de descartar, en lugar de cerrar la app. Usa `OnBackInvokedCallback` en Android 13 o más.
 - **El teclado no tapa el formulario**: la pantalla se ajusta a la altura del teclado.
-- **Indicador de carga** mientras se comprueba la sesión, y la dirección del servidor plegada bajo «Cambiar» en el acceso.
+- **Indicador de carga** mientras se comprueba la sesión, y el acceso solo con usuario y contraseña (desde v5.1.10 la dirección del servidor viene en el APK).
 
 Pruebas unitarias: **34** (27 anteriores y 7 nuevas en `InterfazTest`). Cubren el tono de cada estado, los enlaces de llamada y mapa, y la fecha del selector convertida a UTC.
 
@@ -152,6 +150,7 @@ Más reciente arriba.
 
 | Versión | Fecha | Sprint | Cambio | Autor |
 |---|---|---|---|---|
+| v5.1.10 | 2026-11-29 | 5 | Acceso solo para el repartidor (permiso `entregas.repartir`, API v5.1.8) y sin campo de servidor: la dirección viene fija en el APK con `-PSGCP_API_URL`. Requiere la API v5.1.8 | Dario Haziel Tambo Parra |
 | v5.2.1 | 2026-11-25 | 5 | Corrección (S-4): el acceso a la app se decide por el permiso `entregas.administrar` y no por el rol ADMINISTRACION, que ya no existe con los perfiles jerárquicos; el README indica cómo compilar el APK apuntando al servidor con `-PSGCP_API_URL` | Angel Sebastian Eguez Mur |
 | v5.2.0 | 2026-11-23 | 5 | Interfaz con los colores y el logo de la web, ícono propio, indicador de señal, selector de fecha y hora, miniaturas de evidencia, llamar y ver en mapa, lista de capturas del teléfono, borrador que sobrevive a la cámara y «Atrás» que no cierra el formulario | Angel Sebastian Eguez Mur |
 | v3.2.0 | 2026-11-14 | 3 | Captura de recepción sin conexión con Room, evidencia privada, cola Command, estados State y sincronización contra `recepciones/sincronizar` | Angel Sebastian Eguez Mur |

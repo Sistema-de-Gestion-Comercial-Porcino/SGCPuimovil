@@ -48,15 +48,16 @@ class InterfazTest {
         assertTrue(java.time.Duration.between(ahora, LocalDateTime.now(Formato.BOLIVIA)).abs().toMinutes() < 2)
     }
 
-    @Test fun entraQuienPuedeAdministrarEntregas() {
+    @Test fun entraSoloElRepartidor() {
         fun perfil(roles: List<String>, permisos: List<String>) = Perfil("id", "Nombre", roles, permisos)
-        assertTrue(puedeRepartir(perfil(listOf("ENTREGA"), listOf("entregas.administrar", "frio.administrar"))))
-        // Perfiles de gestión que pueden ser responsables de una entrega (antes la app esperaba el rol ADMINISTRACION, que ya no existe).
-        assertTrue(puedeRepartir(perfil(listOf("ADMINISTRADOR"), listOf("entregas.administrar", "usuarios.consultar"))))
-        assertTrue(puedeRepartir(perfil(listOf("PROPIETARIO"), listOf("entregas.administrar"))))
+        assertTrue(puedeRepartir(perfil(listOf("ENTREGA"), listOf("entregas.repartir", "entregas.atender", "frio.administrar"))))
+        assertTrue(!puedeRepartir(perfil(listOf("ADMINISTRADOR"), listOf("entregas.administrar", "usuarios.consultar"))))
+        assertTrue(!puedeRepartir(perfil(listOf("PROPIETARIO"), listOf("entregas.administrar", "entregas.atender"))))
+        assertTrue(!puedeRepartir(perfil(listOf("SUPERADMIN"), listOf("entregas.administrar", "entregas.revisar"))))
+        assertTrue(!puedeRepartir(perfil(listOf("VENTAS"), listOf("entregas.atender"))))
         assertTrue(!puedeRepartir(perfil(listOf("PRODUCCION"), listOf("produccion.consultar", "inventario.consultar"))))
         assertTrue(!puedeRepartir(perfil(listOf("COMPRADOR"), listOf("pedidos.consultar"))))
-        assertTrue(!puedeRepartir(perfil(listOf("ADMINISTRACION"), emptyList())))
+        assertTrue(!puedeRepartir(perfil(listOf("ENTREGA"), emptyList())))
     }
 
     @Test fun momentoDeCapturaEnHoraDeBolivia() {
