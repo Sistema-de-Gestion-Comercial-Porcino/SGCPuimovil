@@ -73,7 +73,8 @@ class MainActivity : Activity() {
         var fecha: String = Formato.ahoraBolivia(),
         var peso: String = "",
         var unidad: String = "kg",
-        var conforme: Boolean = true,
+        /** H-03: null hasta que quien registra elige el resultado; nunca viene marcada como conforme. */
+        var conforme: Boolean? = null,
         var observacion: String = "",
         val fotos: MutableList<String> = mutableListOf()
     )
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
         val fecha: String,
         val peso: String,
         val unidad: String,
-        val conforme: Boolean,
+        val conforme: Boolean?,
         val observacion: String,
         val fotos: List<String>,
         val fotoEnCurso: String?
@@ -689,9 +690,13 @@ class MainActivity : Activity() {
         segmento(listOf("kg", "g"), if (b.unidad == "g") 1 else 0, datos) { guardarBorrador(); b.unidad = if (it == 1) "g" else "kg"; capturar(s, b) }
 
         etiqueta("Resultado de la recepción", datos)
-        segmento(listOf("Conforme", "Con observaciones"), if (b.conforme) 0 else 1, datos) { guardarBorrador(); b.conforme = it == 0; capturar(s, b) }
+        segmento(listOf("Conforme", "Con observaciones"), when (b.conforme) { true -> 0; false -> 1; null -> -1 }, datos) { guardarBorrador(); b.conforme = it == 0; capturar(s, b) }
         val observacion = campo(
-            if (b.conforme) "Observaciones (opcional)" else "Observaciones (obligatorias)",
+            when (b.conforme) {
+                true -> "Observaciones (vacío: es conforme)"
+                false -> "Observaciones (obligatorias)"
+                null -> "Observaciones"
+            },
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
             b.observacion, 3, datos, "Qué se observó al recibir"
         )
@@ -794,10 +799,12 @@ class MainActivity : Activity() {
             fechaUtc == null -> "Escribe la fecha como dd/mm/aaaa hh:mm o usa «Elegir fecha y hora»."
             java.time.Instant.parse(fechaUtc).isAfter(java.time.Instant.now().plusSeconds(60)) -> "La fecha real no puede ser futura."
             Formato.peso(b.peso) == null -> "Escribe un peso positivo con hasta tres decimales."
-            !b.conforme && b.observacion.isBlank() -> "Si la recepción tiene observaciones, escríbelas."
-            b.observacion.length > 1000 -> "La observación admite hasta 1000 caracteres."
-            b.fotos.isEmpty() -> "Toma al menos una foto de evidencia."
-            else -> null
+            else -> ReglasRecepcion.error(b.conforme, b.observacion, Formato.peso(b.peso), b.unidad, b.entrega.productos)
+                ?: when {
+                    b.observacion.length > 1000 -> "La observación admite hasta 1000 caracteres."
+                    b.fotos.isEmpty() -> "Toma al menos una foto de evidencia."
+                    else -> null
+                }
         }
     }
 
@@ -811,7 +818,7 @@ class MainActivity : Activity() {
             fechaReal = Formato.fechaUtc(b.fecha)!!,
             pesoRecibido = Formato.peso(b.peso)!!,
             unidad = b.unidad,
-            conforme = b.conforme,
+            conforme = b.conforme == true,
             receptor = b.receptor.trim(),
             observacion = b.observacion.trim(),
             evidencias = b.fotos.toList()

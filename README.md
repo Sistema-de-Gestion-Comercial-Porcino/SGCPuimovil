@@ -150,6 +150,7 @@ Más reciente arriba.
 
 | Versión | Fecha | Sprint | Cambio | Autor |
 |---|---|---|---|---|
+| v5.1.24 | 2026-12-01 | 5 | Corrección H-03 de la prueba web: la recepción ya no viene «Conforme» por defecto (hay que elegir el resultado); conforme no admite observación; un peso recibido distinto del despachado impide la conformidad (se registra con observaciones y Ventas o Finanzas la resuelven). Reglas en `ReglasRecepcion`, con pruebas unitarias en `ReglasRecepcionTest`. Requiere la API v5.1.22. | Dario Haziel Tambo Parra |
 | v5.1.10 | 2026-11-29 | 5 | Acceso solo para el repartidor (permiso `entregas.repartir`, API v5.1.8) y sin campo de servidor: la dirección viene fija en el APK con `-PSGCP_API_URL`. Requiere la API v5.1.8 | Dario Haziel Tambo Parra |
 | v5.2.1 | 2026-11-25 | 5 | Corrección (S-4): el acceso a la app se decide por el permiso `entregas.administrar` y no por el rol ADMINISTRACION, que ya no existe con los perfiles jerárquicos; el README indica cómo compilar el APK apuntando al servidor con `-PSGCP_API_URL` | Angel Sebastian Eguez Mur |
 | v5.2.0 | 2026-11-23 | 5 | Interfaz con los colores y el logo de la web, ícono propio, indicador de señal, selector de fecha y hora, miniaturas de evidencia, llamar y ver en mapa, lista de capturas del teléfono, borrador que sobrevive a la cámara y «Atrás» que no cierra el formulario | Angel Sebastian Eguez Mur |

@@ -86,3 +86,38 @@ object FechasPantalla {
     /** Momento de una captura (milisegundos del teléfono) en hora de Bolivia. */
     fun capturada(milisegundos: Long): String = PANTALLA.format(Instant.ofEpochMilli(milisegundos).atOffset(Formato.BOLIVIA))
 }
+
+/**
+ * H-03 · Reglas de la recepción, iguales a las de la API: hay que elegir el resultado; «conforme» no lleva observación;
+ * con observaciones, escribirla; y un peso recibido distinto del despachado impide la conformidad (decisión del equipo).
+ */
+object ReglasRecepcion {
+    private val LINEA = Regex(""":\s*([0-9]+(?:\.[0-9]+)?)\s+(kg|g)\s*$""")
+
+    /** Kilos despachados a partir del texto de productos que arma la descarga («• Producto: 2.5 kg» por línea).
+     *  Null si algún producto no se vende por peso: entonces no se compara, igual que la API. */
+    fun kilosDespachados(productos: String): java.math.BigDecimal? {
+        val lineas = productos.lines().filter { it.isNotBlank() }
+        if (lineas.isEmpty()) return null
+        var total = java.math.BigDecimal.ZERO
+        for (linea in lineas) {
+            val m = LINEA.find(linea.trim()) ?: return null
+            val cantidad = m.groupValues[1].toBigDecimal()
+            total += if (m.groupValues[2] == "g") cantidad.divide(java.math.BigDecimal(1000)) else cantidad
+        }
+        return total
+    }
+
+    /** Mensaje para la pantalla, o null si se puede guardar. [peso] es el texto ya validado por Formato.peso. */
+    fun error(conforme: Boolean?, observacion: String, peso: String?, unidad: String, productos: String): String? {
+        if (conforme == null) return "Elige el resultado: conforme o con observaciones."
+        if (!conforme) return if (observacion.isBlank()) "Si la recepción tiene observaciones, escríbelas." else null
+        if (observacion.isNotBlank()) return "Una recepción conforme no lleva observaciones. Si hay algo que observar, elige «Con observaciones»."
+        val despachado = kilosDespachados(productos) ?: return null
+        val valor = peso?.toBigDecimalOrNull() ?: return null
+        val recibido = if (unidad == "g") valor.divide(java.math.BigDecimal(1000)) else valor
+        return if (recibido.compareTo(despachado) != 0)
+            "El peso recibido (${recibido.stripTrailingZeros().toPlainString()} kg) no coincide con el despachado (${despachado.stripTrailingZeros().toPlainString()} kg). Elige «Con observaciones» y anota la diferencia."
+        else null
+    }
+}
