@@ -13,8 +13,9 @@ import java.net.URI
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-data class AccesoPeticion(val login: String, val clave: String)
-data class Perfil(val id: String, val nombre: String, val roles: List<String>, val permisos: List<String>)
+/** dispositivo: «App SGCP · Android N»; la API lo muestra en las sesiones de «Mi cuenta». */
+data class AccesoPeticion(val login: String, val clave: String, val dispositivo: String? = null)
+data class Perfil(val id: String, val nombre: String, val roles: List<String>, val permisos: List<String>, val login: String = "")
 data class AccesoRespuesta(val token: String, val expira: String, val usuario: Perfil)
 data class ErrorApi(val codigo: String?, val mensaje: String?)
 interface ServicioApi {

@@ -48,12 +48,7 @@ fun tonoEntrega(estado: EstadoEnvio?, conforme: Boolean?): Tono = when (estado) 
     else -> Tono.AVISO
 }
 
-/**
- * Quién usa la app: cualquiera con permiso para administrar entregas (ENTREGA y los perfiles de gestión que pueden
- * ser responsables de una entrega). Se decide por el permiso y no por el nombre del rol: el rol ADMINISTRACION
- * desapareció con los perfiles jerárquicos y la app había quedado cerrada para ellos.
- */
-/** Solo el repartidor (permiso entregas.repartir, API v5.1.8): las cuentas de gestión usan la web. */
+/** Quién reparte (permiso entregas.repartir, API v5.1.8). Desde v6.1.0 la app es para todos los perfiles; ver Perfiles. */
 fun puedeRepartir(perfil: Perfil): Boolean = "entregas.repartir" in perfil.permisos
 
 object Enlaces {

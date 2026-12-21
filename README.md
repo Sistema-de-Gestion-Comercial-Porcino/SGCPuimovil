@@ -1,6 +1,6 @@
 # SGCPuimovil
 
-Aplicación Android Kotlin del Sistema de Gestión Comercial Porcino. Consume la misma API que la web. Sprint 1: acceso online y renovación de sesión. Sprint 3: descarga de entregas asignadas, captura de la recepción sin conexión y sincronización.
+Aplicación Android Kotlin del Sistema de Gestión Comercial Porcino. Consume la misma API que la web. Sprint 1: acceso online y renovación de sesión. Sprint 3: descarga de entregas asignadas, captura de la recepción sin conexión y sincronización. **Sprint 6: una sola app en Jetpack Compose para todos los perfiles** (clientes, personal y repartidores).
 
 ## Equipo
 
@@ -44,7 +44,7 @@ El APK debug permite HTTP para pruebas en red local. Release solo permite HTTPS.
 
 ## Funciones
 
-- Acceso contra `POST auth/login` solo para el repartidor: la cuenta debe tener el permiso `entregas.repartir` (perfil **ENTREGA**, API v5.1.8). Las cuentas de gestión (Administrador, Propietario, Superadmin) y Ventas usan la web.
+- Acceso contra `POST auth/login` con cualquier cuenta del sistema. Desde v6.1.0 lo que ve cada cuenta depende de sus permisos (sección «Sprint 6»). Hasta v5.1.24 la app era solo para el repartidor (permiso `entregas.repartir`).
 - Token cifrado mediante AES-GCM y clave de Android Keystore; no se guarda la contraseña.
 - Verificación de sesión mediante `GET auth/yo`; sesión vencida requiere nuevo acceso.
 - Cierre mediante API, sin borrar almacenamiento de otras funciones.
@@ -112,6 +112,78 @@ Prueba manual del 23 de noviembre de 2026 en el emulador Pixel 3a (Android 17), 
 4. En otra captura se cerró la app a la fuerza (`am kill`) con la cámara abierta. Al volver seguían lo escrito y las dos fotos. Se quitó una foto tocándola y se guardó: quedó ENTREGADA.
 5. En el servidor quedó una recepción por captura, sin duplicados, con la fecha real y la de sincronización separadas.
 
+## Sprint 6 · Una app para todos los perfiles (v6.1.0)
+
+La app pasó de vistas armadas a mano a **Jetpack Compose** (Material 3), con los mismos colores y el mismo logo de la web. Sirve a todas las cuentas: lo que aparece lo deciden los permisos que manda la API, igual que el menú de la web (`Perfiles.kt`). Necesita la **API v6.1.17**.
+
+**Por qué es más fácil de recorrer que la web:**
+- **Barra inferior fija.** Cada pestaña guarda su propio historial: cambiar de pestaña y volver no pierde dónde estabas, y tocar la pestaña activa vuelve a su inicio.
+- **Inicio con lo urgente.** Arriba, las cifras del día. Debajo, «Necesita tu atención», con cuántos casos hay de cada cosa: mensajes por mandar, clientes que esperan respuesta, solicitudes por revisar, cobros vencidos, stock bajo y lo que falta producir. Un toque lleva a la lista.
+- **Buscador único.** Busca pedidos (también por código de seguimiento), cotizaciones, clientes, productos y lotes en una sola caja, según el perfil.
+- **Todo enlazado.**
+  - Del pedido se va al cliente y a la cotización.
+  - Del cliente, a sus pedidos.
+  - De «Cómo va tu negocio», al producto o al cliente.
+  - Desde cualquier cliente se puede llamar, escribir por WhatsApp o ver el mapa.
+- **Filtros de un toque** en lugar de formularios, deslizar hacia abajo para actualizar y mensajes claros sin conexión con «Intentar de nuevo».
+
+**Pestañas por perfil:**
+
+| Perfil | Pestañas | Secciones principales |
+|---|---|---|
+| Comprador | Tienda, Mi selección, Mis pedidos, Cuenta | Tienda con fotos y ofertas; selección con cupón; cotizaciones (aceptar, rechazar, cancelar); pedidos con seguimiento; avísame; atención |
+| Ventas y administración | Inicio, Buscar, Secciones, Cuenta | Por avisar (WhatsApp), atención a clientes, lo que esperan, clientes, cotizaciones, pedidos, entregas, por cobrar, notas, cómo va tu negocio |
+| Finanzas | Inicio, Buscar, Secciones, Cuenta | Por cobrar con recordatorio por WhatsApp, notas de venta, cómo va tu negocio |
+| Almacén y producción | Inicio, Buscar, Secciones, Cuenta | Stock bajo, existencias por lote y cámara, por producir con sus pedidos |
+| Repartidor | Reparto, Buscar, Cuenta | El reparto sin señal del Sprint 3, igual que antes |
+| Sin cuenta | Tienda, Mi selección, Cuenta | Mirar productos y armar la selección; para pedir, entrar o crear la cuenta en la app |
+
+**Mi cuenta** en la app:
+- sesiones abiertas, con el dispositivo de cada una (la app se identifica como «App SGCP · Android N»);
+- cerrar una sesión o todas las demás;
+- cambiar la contraseña;
+- para el comprador, activar o quitar las ofertas por WhatsApp.
+
+Eliminar la cuenta queda en la web, donde se explica qué se borra.
+
+**Reparto.** Mismas reglas del Sprint 3 y del Sprint 5, ahora en Compose:
+- Room, con las fotos privadas en `files/evidencias`;
+- cola Command y estados State;
+- se envía solo al volver la red;
+- el borrador sobrevive a la cámara;
+- «Atrás» pregunta antes de descartar;
+- no se puede finalizar la ruta mientras quede algo sin enviar.
+
+La cámara se abre con `ActivityResultContracts.TakePicture`.
+
+**Archivos:**
+- `ApiSgcp.kt`: contrato con la API.
+- `Perfiles.kt`: qué ve cada perfil, la selección y los formatos.
+- `UiApp.kt`: navegación, acceso y registro.
+- `UiPersonal.kt`, `UiComprador.kt`, `UiCuenta.kt`, `UiReparto.kt`: pantallas.
+- `UiBase.kt`: tema y piezas comunes.
+
+**Dependencias nuevas:**
+- Compose BOM 2025.12.01 y Activity Compose 1.12.2 (Google Maven).
+- Coil 3.3.0 para las fotos de la tienda (Maven Central).
+- El compilador de Compose va con el Kotlin 2.2.10 del Android Gradle Plugin.
+
+**Pruebas:** 57 en total.
+- 40 anteriores.
+- 11 nuevas en `PerfilesTest`: qué ve cada perfil con los permisos reales de las cuentas de demostración, la selección, un solo descuento (el mayor), los montos y la validación de la recepción.
+- 6 recorridos en `VistasAppTest`, que dibujan las pantallas reales con Robolectric contra una API en marcha y guardan capturas. Sin API se omiten:
+
+```bash
+SGCP_API_PRUEBA=http://127.0.0.1:5181/api/v1/ ./gradlew testDebugUnitTest --tests "*VistasAppTest*"
+# capturas en app/build/outputs/roborazzi
+```
+
+Las capturas del 21 de diciembre de 2026 se tomaron así, con el escenario de demostración. En esas pantallas el recorrido encontró dos errores, que se corrigieron:
+- la API solo acepta páginas de 10, 20, 50 o 100;
+- las existencias vienen paginadas.
+
+Falta la prueba en un teléfono físico.
+
 ## Ejecución paso a paso
 
 La aplicación necesita la API accesible por la IP de red, no por `localhost`. La guía completa del equipo está en `SGCPdocumentacion/00_Definicion/Como_ejecutar_el_sistema.md`.
@@ -150,6 +222,7 @@ Más reciente arriba.
 
 | Versión | Fecha | Sprint | Cambio | Autor |
 |---|---|---|---|---|
+| v6.1.0 | 2026-12-21 | 6 | Una sola app en Jetpack Compose para todos los perfiles: inicio con lo urgente, buscador, secciones por permisos, tienda con fotos, selección y cupón, cotizaciones y pedidos con seguimiento, avísame, atención, por avisar por WhatsApp, por cobrar, cómo va tu negocio, stock, existencias, por producir, mi cuenta y el reparto sin señal. Requiere la API v6.1.17 | Dario Haziel Tambo Parra |
 | v5.1.24 | 2026-12-01 | 5 | Corrección H-03 de la prueba web: la recepción ya no viene «Conforme» por defecto (hay que elegir el resultado); conforme no admite observación; un peso recibido distinto del despachado impide la conformidad (se registra con observaciones y Ventas o Finanzas la resuelven). Reglas en `ReglasRecepcion`, con pruebas unitarias en `ReglasRecepcionTest`. Requiere la API v5.1.22. | Dario Haziel Tambo Parra |
 | v5.1.10 | 2026-11-29 | 5 | Acceso solo para el repartidor (permiso `entregas.repartir`, API v5.1.8) y sin campo de servidor: la dirección viene fija en el APK con `-PSGCP_API_URL`. Requiere la API v5.1.8 | Dario Haziel Tambo Parra |
 | v5.2.1 | 2026-11-25 | 5 | Corrección (S-4): el acceso a la app se decide por el permiso `entregas.administrar` y no por el rol ADMINISTRACION, que ya no existe con los perfiles jerárquicos; el README indica cómo compilar el APK apuntando al servidor con `-PSGCP_API_URL` | Angel Sebastian Eguez Mur |
