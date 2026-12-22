@@ -19,6 +19,7 @@ enum class Seccion(val titulo: String, val grupo: String, val descripcion: Strin
     EXISTENCIAS("Existencias", "Almacén", "Lotes, cámaras y vencimientos"),
     POR_PRODUCIR("Por producir", "Producción", "Lo que falta para cumplir pedidos"),
     REPARTO("Mi reparto", "Reparto", "Entregas asignadas, sin señal"),
+    CATALOGO("Mi catálogo", "Catálogo", "Productos, precios y fotos, también sin señal"),
     TIENDA("Tienda", "Catálogo", "Lo que ve el cliente, con precios y fotos");
 
     companion object {
@@ -52,6 +53,7 @@ object Perfiles {
                 Seccion.STOCK_BAJO, Seccion.EXISTENCIAS -> tiene("inventario.consultar")
                 Seccion.POR_PRODUCIR -> tiene("produccion.consultar")
                 Seccion.REPARTO -> tiene("entregas.repartir")
+                Seccion.CATALOGO -> tiene("catalogo.administrar")
                 Seccion.TIENDA -> true
             }
         }
@@ -69,7 +71,7 @@ object Perfiles {
         val disponibles = secciones(p)
         val orden = listOf(
             Seccion.POR_AVISAR, Seccion.PEDIDOS, Seccion.COTIZACIONES, Seccion.COBROS, Seccion.STOCK_BAJO, Seccion.POR_PRODUCIR,
-            Seccion.ATENCION, Seccion.ENTREGAS, Seccion.EXISTENCIAS, Seccion.CLIENTES, Seccion.NEGOCIO, Seccion.REPARTO
+            Seccion.ATENCION, Seccion.CATALOGO, Seccion.ENTREGAS, Seccion.EXISTENCIAS, Seccion.CLIENTES, Seccion.NEGOCIO, Seccion.REPARTO
         )
         return orden.filter { it in disponibles }.take(6)
     }

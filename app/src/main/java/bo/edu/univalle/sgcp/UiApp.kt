@@ -93,6 +93,7 @@ sealed class Pantalla(val titulo: String) {
     data class Producto(val id: String, val nombre: String = "") : Pantalla(nombre.ifBlank { "Producto" })
     data class SeguimientoPedido(val codigo: String, val pedido: String = "") : Pantalla(pedido.ifBlank { "Seguimiento" })
     data class Captura(val entregaId: String) : Pantalla("Registrar recepción")
+    data class EditarProducto(val id: String?) : Pantalla(if (id == null) "Producto nuevo" else "Editar producto")
 }
 
 fun raiz(p: Pestana): Pantalla = when (p) {
@@ -267,6 +268,7 @@ private fun Contenido(estado: EstadoApp, p: Pantalla) {
         is Pantalla.Producto -> ProductoDetalle(p.id, estado)
         is Pantalla.SeguimientoPedido -> SeguimientoPantalla(p.codigo)
         is Pantalla.Captura -> CapturaRecepcion(estado, p.entregaId)
+        is Pantalla.EditarProducto -> EditarProducto(estado, p.id)
     }
 }
 

@@ -18,7 +18,8 @@ import androidx.room.Upsert
 /*
  * Almacenamiento local con Room (RNF-01). El teléfono guarda solo:
  *  - las entregas descargadas que tiene asignadas, para poder capturar sin señal;
- *  - las capturas de recepción y la ruta privada de su evidencia.
+ *  - las capturas de recepción y la ruta privada de su evidencia;
+ *  - desde la versión 2 de la base, el catálogo para editarlo sin señal (CatalogoLocal.kt).
  * Nada de esto cambia la entrega, el inventario ni la deuda: eso lo decide el servidor.
  */
 
@@ -113,16 +114,20 @@ interface RepartoDao {
     suspend fun sinEnviar(): Int
 }
 
-@Database(entities = [EntregaLocal::class, CapturaLocal::class, EvidenciaLocal::class], version = 1, exportSchema = true)
+@Database(
+    entities = [EntregaLocal::class, CapturaLocal::class, EvidenciaLocal::class, ProductoBase::class, ClasificacionBase::class, CambioLocal::class],
+    version = 2, exportSchema = true
+)
 abstract class BaseLocal : RoomDatabase() {
     abstract fun reparto(): RepartoDao
+    abstract fun catalogo(): CatalogoDao
 
     companion object {
         @Volatile private var instancia: BaseLocal? = null
 
         fun obtener(context: Context): BaseLocal = instancia ?: synchronized(this) {
             instancia ?: Room.databaseBuilder(context.applicationContext, BaseLocal::class.java, "sgcp_reparto.db")
-                .build().also { instancia = it }
+                .addMigrations(MIGRACION_1_2).build().also { instancia = it }
         }
     }
 }
