@@ -34,6 +34,13 @@ class ContratoYFormatoTest {
         assertEquals(Resultado.Rechazado("CLAVE_REUTILIZADA", "otra"), rechazo)
     }
 
+    @Test fun elPedidoRestaLosDescuentosAlTotal() {
+        val conOferta = com.google.gson.Gson().fromJson("""{"codigo":"PED-004","total":67.5,"descuentos":10.13}""", Pedido::class.java)
+        val anterior = com.google.gson.Gson().fromJson("""{"codigo":"PED-001","total":120.0}""", Pedido::class.java)
+        assertEquals(57.37, conOferta.totalAPagar, 0.001)
+        assertEquals(120.0, anterior.totalAPagar, 0.001)
+    }
+
     @Test fun pesoConTresDecimalesYPunto() {
         assertEquals("12.500", Formato.peso("12,5"))
         assertEquals("12.375", Formato.peso("12.375"))
