@@ -593,6 +593,8 @@ fun CotizacionDetalle(id: String, perfil: Perfil?) {
     val comprador = perfil != null && Perfiles.esComprador(perfil)
     var dialogo by remember { mutableStateOf<String?>(null) }
     var ocupado by remember { mutableStateOf(false) }
+    var preciosReferencia by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(id) { preciosReferencia = runCatching { Red.api.tienda().associate { it.id to it.precio } }.getOrDefault(emptyMap()) }
     Cargar(id, cargar = { Red.api.cotizacion(id) }) { c, recargar ->
         fun accion(f: suspend () -> Unit, exito: String) {
             ocupado = true
@@ -617,24 +619,31 @@ fun CotizacionDetalle(id: String, perfil: Perfil?) {
                     c.pedidoId?.let { pid -> TextButton(onClick = { entorno.ir(Pantalla.PedidoDetalle(pid)) }) { Text("Ver el pedido") } }
                 }
             }
-            item { Etiqueta("Productos") }
+            // Mientras Ventas la revisa, la cotización todavía no tiene precio: se muestra el de la tienda como referencia, igual que en la web.
+            val enRevision = c.pendienteRevision || c.estado == "BORRADOR"
+            val referencia = if (enRevision) preciosReferencia else emptyMap()
+            item { Etiqueta(if (enRevision) "Productos solicitados" else "Productos") }
             items(c.detalles) { l ->
+                val precio = if (enRevision) referencia[l.productoId] else l.precioUnitario
                 Tarjeta {
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text(l.producto, style = MaterialTheme.typography.titleMedium)
-                            Text("${Montos.cantidad(l.cantidad, l.unidad)} × ${Montos.bs(l.precioUnitario)}", color = Colores.gris)
+                            Text(Montos.cantidad(l.cantidad, l.unidad) + (precio?.let { " × ${Montos.bs(it)}" + if (enRevision) " (referencia)" else "" } ?: " · por cotizar"), color = Colores.gris)
                         }
-                        Text(Montos.bs(l.subtotal), style = MaterialTheme.typography.titleMedium)
+                        Text(precio?.let { Montos.bs(if (enRevision) Math.round(l.cantidad * it * 100) / 100.0 else l.subtotal) } ?: "—", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
             item {
+                val estimado = if (enRevision && c.detalles.isNotEmpty() && c.detalles.all { referencia.containsKey(it.productoId) })
+                    c.detalles.sumOf { Math.round(it.cantidad * referencia.getValue(it.productoId) * 100) / 100.0 } else null
                 Tarjeta {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(Montos.bs(c.total), style = estiloMonto)
+                        Text(if (enRevision) "Total estimado" else "Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(if (enRevision) estimado?.let(Montos::bs) ?: "Por cotizar" else Montos.bs(c.total), style = estiloMonto)
                     }
+                    if (enRevision) Text("Es una referencia con los precios de la tienda: el precio final te lo confirma Ventas en la cotización.", color = Colores.gris, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (comprador) item {

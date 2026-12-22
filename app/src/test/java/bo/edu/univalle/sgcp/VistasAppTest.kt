@@ -1,9 +1,13 @@
 package bo.edu.univalle.sgcp
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToLog
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -30,6 +34,7 @@ class VistasAppTest {
 
     private val api = System.getenv("SGCP_API_PRUEBA")
     private val carpeta = System.getenv("SGCP_CAPTURAS") ?: "build/outputs/roborazzi"
+    private val claveAdmin = System.getenv("SGCP_CLAVE_ADMIN") ?: "CambiaEstaClave2026"
 
     private class EnMemoria : GuardaSesion {
         var s: SesionGuardada? = null
@@ -64,6 +69,11 @@ class VistasAppTest {
         regla.waitForIdle()
     }
 
+    private fun esperarQue(ms: Long = 20_000, condicion: () -> Boolean) {
+        regla.waitUntil(ms) { Thread.sleep(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); condicion() }
+        regla.waitForIdle()
+    }
+
     private fun captura(nombre: String, pausa: Long = 300) {
         Thread.sleep(pausa); regla.waitForIdle()
         regla.onRoot().captureRoboImage("$carpeta/$nombre.png")
@@ -80,7 +90,7 @@ class VistasAppTest {
 
     @Test
     fun administracion() {
-        entrar("admin", "CambiaEstaClave2026")
+        entrar("admin", claveAdmin)
         mostrar()
         esperar("NECESITA TU ATENCIÓN")
         captura("app-02-inicio-admin")
@@ -96,7 +106,7 @@ class VistasAppTest {
         regla.runOnIdle { estado.atras(); estado.ir(Pantalla.DeSeccion(Seccion.PEDIDOS)) }
         esperar("PED-0")
         captura("app-06-pedidos")
-        val id = runBlocking { Red.api.pedidos(estadoEntrega = "DESPACHADA").elementos.first() }
+        val id = runBlocking { Red.api.pedidos(estadoEntrega = "DESPACHADA").elementos.firstOrNull() ?: Red.api.pedidos().elementos.first() }
         regla.runOnIdle { estado.ir(Pantalla.PedidoDetalle(id.id, id.codigo)) }
         esperar("SEGUIMIENTO")
         captura("app-07-pedido")
@@ -112,7 +122,7 @@ class VistasAppTest {
         esperar("NECESITA TU ATENCIÓN")
         captura("app-09-inicio-ventas")
         regla.runOnIdle { estado.ir(Pantalla.DeSeccion(Seccion.ATENCION)) }
-        esperar("Consulta")
+        esperar("Atención a clientes")
         captura("app-10-atencion")
     }
 
@@ -164,6 +174,7 @@ class VistasAppTest {
         captura("app-19-reparto")
         // La descarga real se probó en el teléfono (Sprint 3); aquí se carga lo que devuelve mis-entregas directo en Room.
         val r = runBlocking { ConexionReparto.crear(api!!).misEntregas("Bearer ${Red.token}").body()!! }
+        assumeTrue("Sin entregas despachadas para reparto.demo", r.entregas.isNotEmpty())
         val dao = BaseLocal.obtener(ApplicationProvider.getApplicationContext()).reparto()
         runBlocking {
             dao.reemplazarDescarga(r.entregas.map { e ->
@@ -180,5 +191,63 @@ class VistasAppTest {
         regla.onAllNodes(hasText("Registrar recepción"))[0].performClick()
         esperar("Quién recibe")
         captura("app-21-registrar-recepcion")
+    }
+
+    /** El comprador arma su selección y pide la cotización tocando el botón: la solicitud llega a la API. */
+    @Test
+    fun compradorPideCotizacion() {
+        entrar("maria.quispe", "ClaveMaria2026")
+        val antes = runBlocking { Red.api.cotizaciones().elementos.map { it.codigo }.toSet() }
+        val costilla = runBlocking { Red.api.tienda().first { it.nombre.startsWith("Costilla") } }
+        mostrar()
+        esperar("Costilla")
+        regla.runOnIdle { estado.seleccion.clear(); estado.seleccion.add(ItemSeleccion(costilla, 1.5)); estado.elegirPestana(Pestana.SELECCION) }
+        esperar("Pedir cotización")
+        regla.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Pedir cotización"))
+        regla.onNode(hasText("Pedir cotización")).performClick()
+        esperarQue { runBlocking { Red.api.cotizaciones().elementos.any { it.codigo !in antes } } }
+        esperar("COT-")
+        captura("app-22-cotizacion-pedida", 1500)
+        regla.runOnIdle { check(estado.seleccion.isEmpty()) { "La selección debía vaciarse después de pedir la cotización." } }
+    }
+
+    /** El repartidor registra la recepción en la pantalla de captura y la cola la envía a la API real. */
+    @Test
+    fun repartoRegistraYEnvia() {
+        entrar("reparto.demo", "Demo-Sgcp-2026!")
+        val contexto = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val r = runBlocking { ConexionReparto.crear(api!!).misEntregas("Bearer ${Red.token}").body()!! }
+        assumeTrue("Sin entregas despachadas para reparto.demo", r.entregas.isNotEmpty())
+        val dao = BaseLocal.obtener(contexto).reparto()
+        runBlocking {
+            dao.reemplazarDescarga(r.entregas.map { e ->
+                EntregaLocal(e.id, e.version, e.pedido, e.rutaId, e.cliente, e.direccion.orEmpty(), e.telefono.orEmpty(), e.fechaPrevista,
+                    r.detalles.filter { it.pedidoId == e.pedidoId }.joinToString("\n") { "• ${it.producto}: ${it.cantidadConfirmada.stripTrailingZeros().toPlainString()} ${it.unidad}" },
+                    System.currentTimeMillis())
+            })
+        }
+        val entrega = r.entregas.first()
+        // Sin cámara en la prueba: la foto «tomada» se deja en el borrador, igual que la guarda la cámara.
+        val foto = java.io.File(contexto.filesDir, "evidencia-prueba.jpg")
+        android.graphics.Bitmap.createBitmap(320, 240, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(180, 90, 80)) }
+            .compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, foto.outputStream())
+        Borradores.guardar(contexto, BorradorRecepcion(entrega.id, fotos = listOf(foto.path)))
+        mostrar()
+        regla.runOnIdle { estado.elegirPestana(Pestana.REPARTO) }
+        esperar("Registrar recepción")
+        regla.onAllNodes(hasText("Registrar recepción"))[0].performClick()
+        esperar("Quién recibe")
+        regla.onNode(hasSetTextAction() and hasText("Quién recibe")).performTextInput("María Quispe")
+        regla.onNode(hasSetTextAction() and hasText("Peso recibido")).performTextInput("2")
+        regla.onNode(hasText("Conforme")).performClick()
+        captura("app-23-captura-llena", 800)
+        regla.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar recepción"))
+        regla.onNode(hasText("Guardar recepción")).performClick()
+        val pendientes = AlmacenPendientesRoom(dao)
+        esperarQue(30_000) { runBlocking { pendientes.todas().any { it.entregaId == entrega.id && it.estado == Confirmada.nombre } } }
+        val enviada = runBlocking { pendientes.todas().first { it.entregaId == entrega.id } }
+        check(enviada.recepcionId != null) { "La API debía devolver el id de la recepción." }
+        esperar(entrega.pedido)
+        captura("app-24-recepcion-enviada", 800)
     }
 }
