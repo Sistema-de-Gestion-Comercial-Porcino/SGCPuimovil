@@ -128,7 +128,7 @@ object Montos {
     private val simbolos = java.text.DecimalFormatSymbols(java.util.Locale.ROOT).apply { groupingSeparator = '.'; decimalSeparator = ',' }
     fun bs(valor: Double): String = "Bs " + java.text.DecimalFormat("#,##0.00", simbolos).format(valor)
     fun cantidad(valor: Double, unidad: String = ""): String =
-        (java.text.DecimalFormat("#,##0.###", simbolos).format(valor) + " " + unidad).trim()
+        (java.text.DecimalFormat("#,##0.###", simbolos).format(valor) + " " + (if (unidad == "unidad" && valor != 1.0) "unidades" else unidad)).trim()
 }
 
 /** Selección del comprador: producto y cantidad. Reglas puras para probarlas sin Android. */

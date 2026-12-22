@@ -72,6 +72,8 @@ class PerfilesTest {
     @Test fun montos_como_en_la_web() {
         assertEquals("Bs 1.443,25", Montos.bs(1443.25))
         assertEquals("2,5 kg", Montos.cantidad(2.5, "kg"))
+        assertEquals("6 unidades", Montos.cantidad(6.0, "unidad"))
+        assertEquals("1 unidad", Montos.cantidad(1.0, "unidad"))
         assertEquals("Cancelada por el cliente", Estados.nombre("CANCELADA"))
         assertEquals("En camino", Estados.nombre("DESPACHADA"))
     }

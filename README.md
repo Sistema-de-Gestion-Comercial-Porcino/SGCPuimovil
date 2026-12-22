@@ -168,14 +168,14 @@ La cámara se abre con `ActivityResultContracts.TakePicture`.
 - Coil 3.3.0 para las fotos de la tienda (Maven Central).
 - El compilador de Compose va con el Kotlin 2.2.10 del Android Gradle Plugin.
 
-**Pruebas:** 57 en total.
+**Pruebas:** 59 en total.
 - 40 anteriores.
 - 11 nuevas en `PerfilesTest`: qué ve cada perfil con los permisos reales de las cuentas de demostración, la selección, un solo descuento (el mayor), los montos y la validación de la recepción.
-- 6 recorridos en `VistasAppTest`, que dibujan las pantallas reales con Robolectric contra una API en marcha y guardan capturas. Sin API se omiten:
+- 8 recorridos en `VistasAppTest`, que dibujan las pantallas reales con Robolectric contra una API en marcha y guardan capturas. Sin API se omiten. Desde v6.1.1 dos de ellos operan de verdad: `compradorPideCotizacion` toca «Pedir cotización» y comprueba que la API la recibió, y `repartoRegistraYEnvia` llena la pantalla de captura (la foto se deja en el borrador porque Robolectric no tiene cámara), la guarda y espera a que la cola la confirme en la API. Los de reparto se omiten si el repartidor no tiene entregas despachadas.
 
 ```bash
-SGCP_API_PRUEBA=http://127.0.0.1:5181/api/v1/ ./gradlew testDebugUnitTest --tests "*VistasAppTest*"
-# capturas en app/build/outputs/roborazzi
+SGCP_API_PRUEBA=http://127.0.0.1:5181/api/v1/ SGCP_CLAVE_ADMIN='la clave del admin' ./gradlew testDebugUnitTest --tests "*VistasAppTest*"
+# capturas en app/build/outputs/roborazzi (o en la carpeta de SGCP_CAPTURAS)
 ```
 
 Las capturas del 21 de diciembre de 2026 se tomaron así, con el escenario de demostración. En esas pantallas el recorrido encontró dos errores, que se corrigieron:
@@ -222,6 +222,7 @@ Más reciente arriba.
 
 | Versión | Fecha | Sprint | Cambio | Autor |
 |---|---|---|---|---|
+| v6.1.1 | 2026-12-22 | 6 | Pruebas con la API real: el repartidor registra la recepción en la pantalla de captura y la cola la envía (la nota de venta sale sola y el seguimiento marca «Entregado»), y el comprador pide la cotización tocando el botón. Una cotización en revisión muestra el precio de referencia de la tienda y el «Total estimado» en vez de Bs 0,00. «6 unidades» en plural. Los avisos (toast) se muestran siempre en el hilo principal. La clave del admin del recorrido se toma de `SGCP_CLAVE_ADMIN` | Dario Haziel Tambo Parra |
 | v6.1.0 | 2026-12-21 | 6 | Una sola app en Jetpack Compose para todos los perfiles: inicio con lo urgente, buscador, secciones por permisos, tienda con fotos, selección y cupón, cotizaciones y pedidos con seguimiento, avísame, atención, por avisar por WhatsApp, por cobrar, cómo va tu negocio, stock, existencias, por producir, mi cuenta y el reparto sin señal. Requiere la API v6.1.17 | Dario Haziel Tambo Parra |
 | v5.1.24 | 2026-12-01 | 5 | Corrección H-03 de la prueba web: la recepción ya no viene «Conforme» por defecto (hay que elegir el resultado); conforme no admite observación; un peso recibido distinto del despachado impide la conformidad (se registra con observaciones y Ventas o Finanzas la resuelven). Reglas en `ReglasRecepcion`, con pruebas unitarias en `ReglasRecepcionTest`. Requiere la API v5.1.22. | Dario Haziel Tambo Parra |
 | v5.1.10 | 2026-11-29 | 5 | Acceso solo para el repartidor (permiso `entregas.repartir`, API v5.1.8) y sin campo de servidor: la dirección viene fija en el APK con `-PSGCP_API_URL`. Requiere la API v5.1.8 | Dario Haziel Tambo Parra |

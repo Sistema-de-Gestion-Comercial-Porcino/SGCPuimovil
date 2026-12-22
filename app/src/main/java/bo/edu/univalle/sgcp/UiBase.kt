@@ -112,7 +112,12 @@ fun TemaSgcp(contenido: @Composable () -> Unit) = MaterialTheme(colorScheme = es
 
 // ---------- Acciones del sistema ----------
 
-fun Context.avisar(texto: String) = Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
+/** Muestra el aviso en el hilo principal aunque lo pida una corrutina que terminó en otro hilo. */
+fun Context.avisar(texto: String) {
+    val principal = android.os.Looper.getMainLooper()
+    if (android.os.Looper.myLooper() == principal) Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
+    else android.os.Handler(principal).post { Toast.makeText(this, texto, Toast.LENGTH_LONG).show() }
+}
 
 fun Context.abrir(uri: String?, sinApp: String = "No hay una aplicación para abrir esto.") {
     if (uri.isNullOrBlank()) return
