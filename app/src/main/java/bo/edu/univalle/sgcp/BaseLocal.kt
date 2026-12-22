@@ -76,8 +76,12 @@ interface RepartoDao {
     @Upsert
     suspend fun guardarEntregas(entregas: List<EntregaLocal>)
 
-    /** Quita del teléfono las entregas que ya no están asignadas, salvo las que tienen captura. */
-    @Query("DELETE FROM entregas WHERE id NOT IN (:vigentes) AND id NOT IN (SELECT entregaId FROM capturas)")
+    /**
+     * Quita del teléfono las entregas que ya no están asignadas, salvo las que tienen una captura sin terminar (por enviar,
+     * enviándose o en conflicto). Antes bastaba cualquier captura, y una entrega ya confirmada se quedaba para siempre en la
+     * lista aunque se volviera a descargar. La captura confirmada sigue en el historial del teléfono.
+     */
+    @Query("DELETE FROM entregas WHERE id NOT IN (:vigentes) AND id NOT IN (SELECT entregaId FROM capturas WHERE estado IN ('PENDIENTE', 'ENVIANDO', 'CONFLICTO'))")
     suspend fun quitarNoAsignadas(vigentes: List<String>)
 
     @Transaction

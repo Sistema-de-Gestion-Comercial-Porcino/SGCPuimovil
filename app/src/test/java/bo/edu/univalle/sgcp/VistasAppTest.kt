@@ -36,6 +36,8 @@ class VistasAppTest {
     private val api = System.getenv("SGCP_API_PRUEBA")
     private val carpeta = System.getenv("SGCP_CAPTURAS") ?: "build/outputs/roborazzi"
     private val claveAdmin = System.getenv("SGCP_CLAVE_ADMIN") ?: "CambiaEstaClave2026"
+    /** Clave de las cuentas que la prueba crea para sí (dueña y compradora). */
+    private val clavePrueba = "Prueba-App-2026!"
 
     private class EnMemoria : GuardaSesion {
         var s: SesionGuardada? = null
@@ -54,6 +56,9 @@ class VistasAppTest {
         android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { copyPixelsToBuffer(java.nio.ByteBuffer.allocate(4)) }.recycle()
         Red.urlBase = api!!
         Red.token = null
+        // La base del teléfono es única en el proceso: lo que dejó una prueba (una captura por enviar) no debe verse en la siguiente.
+        val base = BaseLocal.obtener(ApplicationProvider.getApplicationContext())
+        kotlin.concurrent.thread { base.clearAllTables() }.join()
         estado = EstadoApp(ApplicationProvider.getApplicationContext(), EnMemoria())
     }
 
@@ -143,7 +148,7 @@ class VistasAppTest {
 
     @Test
     fun comprador() {
-        entrar("maria.quispe", "ClaveMaria2026")
+        entrar(cuentaCompradora(), clavePrueba)
         mostrar()
         esperar("Costilla")
         captura("app-13-tienda", 2500)
@@ -173,6 +178,8 @@ class VistasAppTest {
     @Test
     fun reparto() {
         entrar("reparto.demo", "Demo-Sgcp-2026!")
+        asegurarEntregaDespachada()
+        senal(true) // en Robolectric la red por omisión no dice que tenga internet
         mostrar()
         esperar("Descargar mis entregas")
         captura("app-19-reparto")
@@ -200,7 +207,7 @@ class VistasAppTest {
     /** El comprador arma su selección y pide la cotización tocando el botón: la solicitud llega a la API. */
     @Test
     fun compradorPideCotizacion() {
-        entrar("maria.quispe", "ClaveMaria2026")
+        entrar(cuentaCompradora(), clavePrueba)
         val antes = runBlocking { Red.api.cotizaciones().elementos.map { it.codigo }.toSet() }
         val costilla = runBlocking { Red.api.tienda().first { it.nombre.startsWith("Costilla") } }
         mostrar()
@@ -219,6 +226,8 @@ class VistasAppTest {
     @Test
     fun repartoRegistraYEnvia() {
         entrar("reparto.demo", "Demo-Sgcp-2026!")
+        asegurarEntregaDespachada()
+        senal(true) // en Robolectric la red por omisión no dice que tenga internet
         val contexto = ApplicationProvider.getApplicationContext<android.content.Context>()
         val r = runBlocking { ConexionReparto.crear(api!!).misEntregas("Bearer ${Red.token}").body()!! }
         assumeTrue("Sin entregas despachadas para reparto.demo", r.entregas.isNotEmpty())
@@ -242,7 +251,9 @@ class VistasAppTest {
         regla.onAllNodes(hasText("Registrar recepción"))[0].performClick()
         esperar("Quién recibe")
         regla.onNode(hasSetTextAction() and hasText("Quién recibe")).performTextInput("María Quispe")
-        regla.onNode(hasSetTextAction() and hasText("Peso recibido")).performTextInput("2")
+        // El peso que se pidió: la prueba no depende de qué entrega le tocó (uno distinto quedaría fuera de la tolerancia).
+        val peso = r.detalles.filter { it.pedidoId == entrega.pedidoId }.sumOf { it.cantidadConfirmada }.stripTrailingZeros().toPlainString()
+        regla.onNode(hasSetTextAction() and hasText("Peso recibido")).performTextInput(peso)
         regla.onNode(hasText("Conforme")).performClick()
         captura("app-23-captura-llena", 800)
         regla.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar recepción"))
@@ -272,6 +283,120 @@ class VistasAppTest {
         check(CentroReparto.hayRed(ApplicationProvider.getApplicationContext()) == hay) { "No se pudo simular la señal: $hay" }
     }
 
+    /** Llamada directa a la API (como la web), con o sin sesión. Devuelve el código y el cuerpo. */
+    private fun llamar(metodo: String, ruta: String, json: String? = null, token: String? = null): Pair<Int, String> {
+        val c = java.net.URL(api + ruta).openConnection() as java.net.HttpURLConnection
+        c.requestMethod = metodo
+        c.setRequestProperty("Content-Type", "application/json")
+        token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+        if (json != null) { c.doOutput = true; c.outputStream.use { it.write(json.toByteArray()) } }
+        val codigo = c.responseCode
+        val cuerpo = (if (codigo < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        c.disconnect()
+        return codigo to cuerpo
+    }
+
+    private fun json(vararg pares: Pair<String, Any?>) = org.json.JSONObject().apply { pares.forEach { (k, v) -> put(k, v) } }.toString()
+
+    private fun tokenAdmin() = runBlocking { Red.api.acceder(AccesoPeticion("admin", claveAdmin, Red.dispositivo("14"))) }.token
+
+    private fun existe(login: String) = llamar("POST", "auth/login", json("login" to login, "clave" to clavePrueba)).first == 200
+
+    /**
+     * La cuenta de la dueña para la prueba. No se da por hecha ninguna cuenta salvo la del administrador (la que crea la
+     * instalación): si no existe, el administrador la crea con el rol PROPIETARIO, como lo haría desde la web.
+     */
+    private fun cuentaDuena(): String {
+        val login = "prueba.app.duena"
+        if (existe(login)) return login
+        val admin = tokenAdmin()
+        val roles = org.json.JSONArray(llamar("GET", "roles", token = admin).second)
+        val rol = (0 until roles.length()).map { roles.getJSONObject(it) }.first { it.getString("nombre") == "PROPIETARIO" }.getString("id")
+        val (codigo, cuerpo) = llamar("POST", "usuarios", json("nombre" to "Dueña (prueba de la app)", "login" to login,
+            "correo" to "$login@sgcp.local", "telefono" to "70000000", "clave" to clavePrueba, "roles" to org.json.JSONArray(listOf(rol))), admin)
+        check(codigo == 201) { "No se pudo crear la cuenta de prueba $login: $codigo $cuerpo" }
+        return login
+    }
+
+    /**
+     * La compradora para la prueba: se registra sola (como cualquier cliente desde la tienda) y, si todavía no tiene pedidos,
+     * el administrador le arma uno de costilla (cotización aceptada y pedido al contado) para que «Mis pedidos» tenga algo.
+     */
+    private fun cuentaCompradora(): String {
+        val login = "prueba.app.compradora"
+        val nombre = "Compradora prueba app"
+        if (!existe(login)) {
+            val (codigo, cuerpo) = llamar("POST", "auth/registro-comprador", json("nombre" to nombre, "login" to login,
+                "correo" to "$login@sgcp.local", "clave" to clavePrueba, "telefono" to "70000001"))
+            check(codigo == 201) { "No se pudo registrar la compradora de prueba: $codigo $cuerpo" }
+        }
+        val propio = runBlocking { Red.api.acceder(AccesoPeticion(login, clavePrueba, Red.dispositivo("14"))) }.token
+        if (org.json.JSONObject(llamar("GET", "pedidos", token = propio).second).getJSONArray("elementos").length() > 0) return login
+        val admin = tokenAdmin()
+        val cliente = org.json.JSONObject(llamar("GET", "clientes?busqueda=" + java.net.URLEncoder.encode(nombre, "UTF-8"), token = admin).second)
+            .getJSONArray("elementos").getJSONObject(0).getString("id")
+        val costilla = runBlocking { Red.api.tienda().first { it.nombre.startsWith("Costilla") } }
+        val linea = org.json.JSONObject(json("productoId" to costilla.id, "cantidad" to 2, "unidad" to costilla.unidadVenta, "precioUnitario" to costilla.precio))
+        val manana = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString()
+        val (c1, cot) = llamar("POST", "cotizaciones", json("clienteId" to cliente, "canal" to "WHATSAPP", "vigenteHasta" to manana,
+            "detalles" to org.json.JSONArray(listOf(linea))), admin)
+        check(c1 == 201) { "No se pudo crear la cotización de prueba: $c1 $cot" }
+        val id = org.json.JSONObject(cot).getString("id")
+        check(llamar("POST", "cotizaciones/$id/presentar", "{}", admin).first < 300 && llamar("POST", "cotizaciones/$id/aceptar", "{}", admin).first < 300) { "No se pudo aceptar la cotización de prueba" }
+        val (c2, ped) = llamar("POST", "pedidos", json("cotizacionId" to id, "condicionPago" to "CONTADO", "fechaComprometida" to manana), admin)
+        check(c2 == 201) { "No se pudo crear el pedido de prueba: $c2 $ped" }
+        return login
+    }
+
+    private fun lista(cuerpo: String): org.json.JSONArray =
+        if (cuerpo.trimStart().startsWith("[")) org.json.JSONArray(cuerpo) else org.json.JSONObject(cuerpo).getJSONArray("elementos")
+
+    /**
+     * Cada corrida de repartoRegistraYEnvia entrega (y gasta) una entrega despachada. Si a reparto.demo no le queda ninguna, el
+     * administrador prepara una como en la web: un pedido de un producto con stock, pagado al contado, en una ruta de reparto.demo
+     * y despachado. Así la prueba se puede repetir sin depender de lo que dejó la anterior.
+     */
+    private fun asegurarEntregaDespachada() {
+        if (org.json.JSONObject(llamar("GET", "mis-entregas", token = Red.token).second).getJSONArray("entregas").length() > 0) return
+        val admin = tokenAdmin()
+        val repartidor = lista(llamar("GET", "usuarios?busqueda=reparto.demo", token = admin).second).getJSONObject(0).getString("id")
+        val (cc, cli) = llamar("POST", "clientes", json("nombre" to "Cliente reparto prueba app", "tipo" to "Restaurante", "telefono" to "70000002",
+            "direccion" to "Calle de prueba 123", "identificacionFiscal" to "", "tipoDocumento" to "SIN_ESPECIFICAR", "condicionHabitual" to "CONTADO",
+            "observaciones" to "Creado por la prueba de la app"), admin)
+        check(cc == 201) { "No se pudo crear el cliente de reparto: $cc $cli" }
+        val cliente = org.json.JSONObject(cli).getString("id")
+        val producto = runBlocking { Red.api.tienda() }.firstOrNull { it.disponible && it.precio > 0 } ?: error("Ningún producto con stock para preparar una entrega")
+        val manana = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString()
+        val linea = org.json.JSONObject(json("productoId" to producto.id, "cantidad" to 1, "unidad" to producto.unidadVenta, "precioUnitario" to producto.precio))
+        val (c1, cot) = llamar("POST", "cotizaciones", json("clienteId" to cliente, "canal" to "LOCAL", "vigenteHasta" to manana, "detalles" to org.json.JSONArray(listOf(linea))), admin)
+        check(c1 == 201) { "No se pudo crear la cotización de reparto: $c1 $cot" }
+        val cotizacion = org.json.JSONObject(cot).getString("id")
+        llamar("POST", "cotizaciones/$cotizacion/presentar", "{}", admin); llamar("POST", "cotizaciones/$cotizacion/aceptar", "{}", admin)
+        val (c2, ped) = llamar("POST", "pedidos", json("cotizacionId" to cotizacion, "condicionPago" to "CONTADO", "fechaComprometida" to manana), admin)
+        check(c2 == 201) { "No se pudo crear el pedido de reparto: $c2 $ped" }
+        val pedido = org.json.JSONObject(ped).getString("id")
+        // Con una API anterior a la v6.1.19 la condición de contado no la registra la confirmación.
+        if (lista(llamar("GET", "pedidos/$pedido/condiciones-pago", token = admin).second).length() == 0)
+            llamar("POST", "pedidos/$pedido/condiciones-pago", json("modalidad" to "CONTADO", "importeAutorizado" to 0), admin)
+        val deuda = org.json.JSONObject(llamar("GET", "saldos?pedidoId=$pedido", token = admin).second).getDouble("total")
+        val (c3, pago) = llamar("POST", "pagos", json("clienteId" to cliente, "importe" to deuda, "medio" to "Efectivo", "pedidoId" to pedido,
+            "fecha" to java.time.Instant.now().minusSeconds(60).toString()), admin)
+        check(c3 == 201) { "No se pudo registrar el pago de reparto: $c3 $pago" }
+        val transportes = lista(llamar("GET", "transportes", token = admin).second)
+        val transporte = (0 until transportes.length()).map { transportes.getJSONObject(it) }.firstOrNull { it.optString("codigo") == "TR-APP" }?.getString("id")
+            ?: llamar("POST", "transportes", json("codigo" to "TR-APP", "modalidad" to "PROPIO", "transportista" to "Reparto de prueba", "contacto" to "70000003",
+                "placa" to "APP-001", "descripcionVehiculo" to "Vehículo de la prueba de la app", "conservacion" to "Conservadora con hielo"), admin)
+                .let { (c, t) -> check(c == 201) { "No se pudo crear el transporte: $c $t" }; org.json.JSONObject(t).getString("id") }
+        val (c4, ruta) = llamar("POST", "rutas", json("transporteId" to transporte, "responsableId" to repartidor,
+            "fecha" to java.time.Instant.now().plusSeconds(3600).toString(), "zona" to "Centro"), admin)
+        check(c4 == 201) { "No se pudo crear la ruta: $c4 $ruta" }
+        val (c5, ent) = llamar("POST", "entregas", json("pedidoId" to pedido, "responsableId" to repartidor, "rutaId" to org.json.JSONObject(ruta).getString("id"),
+            "modalidad" to "DOMICILIO", "fechaPrevista" to manana), admin)
+        check(c5 == 201) { "No se pudo preparar la entrega: $c5 $ent" }
+        val (c6, desp) = llamar("POST", "entregas/${org.json.JSONObject(ent).getString("id")}/despachar", "{}", admin)
+        check(c6 < 300) { "No se pudo despachar la entrega: $c6 $desp" }
+    }
+
     /** POST directo a la API con otra sesión (la web de Finanzas o Administración). */
     private fun postComo(token: String, ruta: String, json: String): Int {
         val c = java.net.URL(api + ruta).openConnection() as java.net.HttpURLConnection
@@ -289,8 +414,8 @@ class VistasAppTest {
     @Test
     fun duenaCatalogoSinSenal() {
         val contexto = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val admin = runBlocking { Red.api.acceder(AccesoPeticion("admin", claveAdmin, Red.dispositivo("14"))) }.token
-        entrar("duena.demo", "Demo-Sgcp-2026!")
+        val admin = tokenAdmin()
+        entrar(cuentaDuena(), clavePrueba)
         senal(true)
         runBlocking { CentroCatalogo.descargar(contexto) }
         val catalogo = CentroCatalogo.cola(contexto).catalogo
