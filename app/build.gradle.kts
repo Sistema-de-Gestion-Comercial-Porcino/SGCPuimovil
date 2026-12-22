@@ -10,8 +10,8 @@ android {
         applicationId = "bo.edu.univalle.sgcp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "6.1.1"
+        versionCode = 6
+        versionName = "6.1.2"
         buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("SGCP_API_URL").getOrElse("http://10.0.2.2:5081/api/v1/")}\"")
     }
     buildFeatures { buildConfig = true; compose = true }

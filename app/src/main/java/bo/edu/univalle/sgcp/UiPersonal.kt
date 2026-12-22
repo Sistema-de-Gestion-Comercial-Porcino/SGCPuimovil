@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -87,6 +88,7 @@ fun iconoSeccion(s: Seccion): ImageVector = when (s) {
     Seccion.EXISTENCIAS -> Icons.Filled.Home
     Seccion.POR_PRODUCIR -> Icons.Filled.Build
     Seccion.REPARTO -> Icons.Filled.Place
+    Seccion.CATALOGO -> Icons.Filled.Create
     Seccion.TIENDA -> Icons.Filled.Star
 }
 
@@ -262,6 +264,7 @@ fun PantallaSeccion(s: Seccion, estado: EstadoApp) {
         Seccion.EXISTENCIAS -> Existencias()
         Seccion.POR_PRODUCIR -> PorProducirPantalla()
         Seccion.REPARTO -> Reparto(estado)
+        Seccion.CATALOGO -> MiCatalogo(estado)
         Seccion.TIENDA -> Tienda(estado)
     }
 }

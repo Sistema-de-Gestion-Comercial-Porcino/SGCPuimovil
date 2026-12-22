@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -48,6 +49,9 @@ class VistasAppTest {
     @Before
     fun preparar() {
         assumeTrue("Sin SGCP_API_PRUEBA: se omite el recorrido contra la API", api != null)
+        // La biblioteca nativa de Robolectric (gráficos y SQLite) se carga aquí, en el hilo de la prueba: si la carga primero un
+        // hilo de Room, no encuentra las clases de Java y el proceso se cae.
+        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { copyPixelsToBuffer(java.nio.ByteBuffer.allocate(4)) }.recycle()
         Red.urlBase = api!!
         Red.token = null
         estado = EstadoApp(ApplicationProvider.getApplicationContext(), EnMemoria())
@@ -249,5 +253,101 @@ class VistasAppTest {
         check(enviada.recepcionId != null) { "La API debía devolver el id de la recepción." }
         esperar(entrega.pedido)
         captura("app-24-recepcion-enviada", 800)
+    }
+
+    private var redOriginal: android.net.NetworkInfo? = null
+
+    /** Quita o devuelve la señal como la ve CentroReparto.hayRed (la red activa de Android). */
+    @Suppress("DEPRECATION")
+    private fun senal(hay: Boolean) {
+        val gestor = ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.net.ConnectivityManager::class.java)
+        val sombra = org.robolectric.Shadows.shadowOf(gestor)
+        if (redOriginal == null) redOriginal = gestor.activeNetworkInfo
+        sombra.setActiveNetworkInfo(if (hay) redOriginal else null)
+        if (hay) gestor.activeNetwork?.let { red ->
+            val capacidades = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            org.robolectric.Shadows.shadowOf(capacidades).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            sombra.setNetworkCapabilities(red, capacidades)
+        }
+        check(CentroReparto.hayRed(ApplicationProvider.getApplicationContext()) == hay) { "No se pudo simular la señal: $hay" }
+    }
+
+    /** POST directo a la API con otra sesión (la web de Finanzas o Administración). */
+    private fun postComo(token: String, ruta: String, json: String): Int {
+        val c = java.net.URL(api + ruta).openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer $token")
+        c.outputStream.use { it.write(json.toByteArray()) }
+        return c.responseCode.also { c.disconnect() }
+    }
+
+    /**
+     * Sprint 6 · El viernes de la costilla, en pantallas: la dueña descarga su catálogo, se queda sin señal, sube el precio
+     * de la costilla y cambia el de otro producto que Administración también cambió desde la web. Al volver la señal, la
+     * costilla sube (rige desde ese momento) y el otro queda para que ella decida.
+     */
+    @Test
+    fun duenaCatalogoSinSenal() {
+        val contexto = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val admin = runBlocking { Red.api.acceder(AccesoPeticion("admin", claveAdmin, Red.dispositivo("14"))) }.token
+        entrar("duena.demo", "Demo-Sgcp-2026!")
+        senal(true)
+        runBlocking { CentroCatalogo.descargar(contexto) }
+        val catalogo = CentroCatalogo.cola(contexto).catalogo
+        val productos = runBlocking { catalogo.vista() }.filter { it.precio != null && it.costo != null && it.activo }
+        val costilla = productos.first { it.nombre.startsWith("Costilla") }
+        val otro = productos.first { it.id != costilla.id }
+        val precioCostilla = costilla.precio!!.add(java.math.BigDecimal("5.00"))
+        val precioOtroWeb = otro.precio!!.add(java.math.BigDecimal("1.00"))
+        val precioOtroApp = otro.precio!!.add(java.math.BigDecimal("2.00"))
+
+        senal(false)
+        mostrar()
+        regla.runOnIdle { estado.ir(Pantalla.DeSeccion(Seccion.CATALOGO)) }
+        esperar("Sin señal")
+        esperar(costilla.nombre)
+        captura("app-25-catalogo-sin-senal")
+
+        regla.runOnIdle { estado.ir(Pantalla.EditarProducto(costilla.id)) }
+        esperar("Precio de venta")
+        regla.onNode(hasSetTextAction() and hasText("Precio de venta (Bs)")).performTextReplacement(precioCostilla.toPlainString().replace('.', ','))
+        captura("app-26-editar-sin-senal", 600)
+        regla.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar cambios"))
+        regla.onNode(hasText("Guardar cambios")).performClick()
+        esperar("1 sin subir")
+        // El otro producto, también sin señal (desde la lógica: la pantalla ya se probó con la costilla).
+        runBlocking { catalogo.guardar(otro.id, CamposProducto(nombre = otro.nombre, presentacion = otro.presentacion, descripcion = otro.descripcion), precioOtroApp.toPlainString(), null, null, false) }
+        regla.runOnIdle { estado.atras() }
+        regla.waitForIdle()
+        regla.runOnIdle { estado.ir(Pantalla.DeSeccion(Seccion.CATALOGO)) }
+        esperar("2 sin subir")
+        captura("app-27-catalogo-dos-sin-subir", 600)
+        check(runBlocking { Red.api.catalogoSinSenal() }.productos.first { it.id == costilla.id }.precioVenta!!.compareTo(costilla.precio) == 0) { "Sin señal, el servidor no debía cambiar." }
+
+        // Mientras tanto, Administración cambia el precio del otro desde la web.
+        val codigo = postComo(admin, "productos/${otro.id}/precios",
+            """{"costoReferencia":${otro.costo!!.toPlainString()},"precioVenta":${precioOtroWeb.toPlainString()},"vigenteDesde":"${java.time.Instant.now()}","confirmarMargenNoPositivo":false}""")
+        check(codigo in 200..299) { "La web debía poder abrir el precio: $codigo" }
+
+        // Vuelve la señal.
+        senal(true)
+        val resumen = runBlocking { CentroCatalogo.sincronizar(contexto) }!!
+        check(resumen.subidos == 1 && resumen.atencion == 1) { "Se esperaba 1 subido y 1 por decidir: $resumen" }
+        val servidor = runBlocking { Red.api.catalogoSinSenal() }.productos
+        check(servidor.first { it.id == costilla.id }.precioVenta!!.compareTo(precioCostilla) == 0) { "La costilla debía quedar en $precioCostilla" }
+        check(servidor.first { it.id == otro.id }.precioVenta!!.compareTo(precioOtroWeb) == 0) { "El precio de la web no se debía pisar." }
+        regla.runOnIdle { estado.atras() }
+        regla.waitForIdle()
+        regla.runOnIdle { estado.ir(Pantalla.DeSeccion(Seccion.CATALOGO)) }
+        esperar("1 por decidir")
+        esperar("NECESITAN TU DECISIÓN")
+        esperar("¿Cuál queda?")
+        captura("app-28-catalogo-elegir", 800)
+
+        // Ella elige «el mío»: se descarga lo de ahora y se reenvía.
+        regla.onNode(hasText("Dejar el mío")).performClick()
+        esperarQue(30_000) { runBlocking { Red.api.catalogoSinSenal() }.productos.first { it.id == otro.id }.precioVenta!!.compareTo(precioOtroApp) == 0 }
+        esperar("Todo subido")
+        captura("app-29-catalogo-todo-subido", 800)
     }
 }

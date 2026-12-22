@@ -184,6 +184,28 @@ Las capturas del 21 de diciembre de 2026 se tomaron así, con el escenario de de
 
 Falta la prueba en un teléfono físico.
 
+## Sprint 6 · Mi catálogo, también sin señal (v6.1.2)
+
+La dueña (o quien tenga `catalogo.administrar`) ve **Mi catálogo** en Secciones. Ahí crea productos y cambia nombre, presentación, descripción, precio y fotos **aunque no tenga señal**. Todo se guarda primero en el teléfono y se sube solo cuando vuelve la red, igual que el reparto.
+
+**Reglas para que nada choque** (las mismas en la API v6.1.18):
+- **Un precio rige desde que llega al servidor, no desde que se escribió.** Si la dueña sube la costilla a las 10 sin señal y un cliente pide a las 11, el cliente pidió con el precio de antes: el precio nuevo rige desde que se sube (por ejemplo, a la 1). También se puede programar para «mañana a las 6:00».
+- **Lo acordado no cambia.** Cotizaciones ya preparadas y pedidos conservan su precio. Si una solicitud sin precio tiene un producto cuyo precio cambió desde que el cliente pidió, Ventas lo ve avisado en la web.
+- **Si otra persona cambió lo mismo mientras tanto, no se pisa.** El cambio queda en «Necesitan tu decisión» con los tres valores (antes, lo tuyo, lo de ahora) y quién lo cambió: «Dejar el mío» o «Dejar el de ahora». Si cada uno cambió un campo distinto, se juntan solos.
+- **Lo que esperó más de 12 horas se confirma** antes de subirlo («¿Sigue valiendo?»).
+- **Nada se aplica dos veces.** Cada cambio lleva su clave única: si la señal se corta justo después de enviarlo, reenviarlo no lo duplica. El producto nuevo lleva el identificador que le puso el teléfono, así su precio y sus fotos se pueden encolar antes de que exista en el servidor. Un código repetido se rechaza y se corrige en el teléfono.
+- **Fotos:** se toman con la cámara y quedan privadas en `files/evidencias` hasta subirlas. Quitar una que ya no está cuenta como hecho. Si alguien cambió la portada mientras tanto, se pregunta.
+- Aviso si el precio no supera el costo (se confirma con una casilla); la API lo vuelve a revisar.
+- Cada producto muestra «Sin subir» o «Revisar», y arriba se ve si hay señal, cuántos cambios faltan subir y cuándo se descargó el catálogo.
+
+**Cómo está hecho:**
+- Room pasa a la versión 2 (`MIGRACION_1_2`): tablas `catalogo_productos`, `catalogo_clasificaciones` y `catalogo_cambios`. Las capturas del repartidor se conservan al actualizar.
+- `ColaCatalogo.kt`: la cola (`ColaCatalogo`), lo que hace la dueña (`Catalogo`, que junta varias ediciones del mismo producto en un solo cambio con lo del servidor como «antes») y las reglas puras (`ReglasCatalogo`).
+- `UiCatalogo.kt`: la lista con las decisiones pendientes y el editor.
+- Endpoints: `GET catalogo/sin-senal`, `POST catalogo/cambios`, fotos con `clave` y orden con `portadaBase`.
+
+**Pruebas:** 13 en `CatalogoSinSenalTest` (Room real y un servidor falso con las reglas de la API: el viernes de la costilla, juntar ediciones, choque de precio y «dejar el mío», 12 horas, señal cortada después de aplicar, producto nuevo con foto y código repetido, la foto nunca sube antes que su producto aunque se guarden en el mismo milisegundo, portada cambiada, migración 1 → 2) y el recorrido `duenaCatalogoSinSenal` en `VistasAppTest`, contra la API real: la dueña edita sin señal, Administración cambia un precio desde la web, vuelve la señal, la costilla sube y el otro precio queda para que ella elija.
+
 ## Ejecución paso a paso
 
 La aplicación necesita la API accesible por la IP de red, no por `localhost`. La guía completa del equipo está en `SGCPdocumentacion/00_Definicion/Como_ejecutar_el_sistema.md`.
@@ -222,6 +244,7 @@ Más reciente arriba.
 
 | Versión | Fecha | Sprint | Cambio | Autor |
 |---|---|---|---|---|
+| v6.1.2 | 2026-12-22 | 6 | **Mi catálogo, también sin señal**: la dueña crea productos y cambia datos, precio y fotos sin conexión; se suben solos al volver la red. Un precio rige desde que se sube; si otra persona cambió lo mismo, ella elige cuál queda; lo que esperó más de 12 horas se confirma; cada cambio lleva clave única. Room versión 2 (`MIGRACION_1_2`). 13 pruebas en `CatalogoSinSenalTest` y el recorrido `duenaCatalogoSinSenal`. Requiere la API v6.1.18 | Dario Haziel Tambo Parra |
 | v6.1.1 | 2026-12-22 | 6 | Pruebas con la API real: el repartidor registra la recepción en la pantalla de captura y la cola la envía (la nota de venta sale sola y el seguimiento marca «Entregado»), y el comprador pide la cotización tocando el botón. Una cotización en revisión muestra el precio de referencia de la tienda y el «Total estimado» en vez de Bs 0,00. «6 unidades» en plural. Los avisos (toast) se muestran siempre en el hilo principal. La clave del admin del recorrido se toma de `SGCP_CLAVE_ADMIN` | Dario Haziel Tambo Parra |
 | v6.1.0 | 2026-12-21 | 6 | Una sola app en Jetpack Compose para todos los perfiles: inicio con lo urgente, buscador, secciones por permisos, tienda con fotos, selección y cupón, cotizaciones y pedidos con seguimiento, avísame, atención, por avisar por WhatsApp, por cobrar, cómo va tu negocio, stock, existencias, por producir, mi cuenta y el reparto sin señal. Requiere la API v6.1.17 | Dario Haziel Tambo Parra |
 | v5.1.24 | 2026-12-01 | 5 | Corrección H-03 de la prueba web: la recepción ya no viene «Conforme» por defecto (hay que elegir el resultado); conforme no admite observación; un peso recibido distinto del despachado impide la conformidad (se registra con observaciones y Ventas o Finanzas la resuelven). Reglas en `ReglasRecepcion`, con pruebas unitarias en `ReglasRecepcionTest`. Requiere la API v5.1.22. | Dario Haziel Tambo Parra |

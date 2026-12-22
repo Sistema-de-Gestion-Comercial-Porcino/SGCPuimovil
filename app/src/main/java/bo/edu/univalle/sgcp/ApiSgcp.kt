@@ -1,7 +1,11 @@
 package bo.edu.univalle.sgcp
 
 import com.google.gson.Gson
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.Response
 import retrofit2.Retrofit
@@ -9,7 +13,9 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -204,6 +210,28 @@ interface ServicioSgcp {
     @DELETE("avisos-disponibilidad/{id}") suspend fun quitarAviso(@Path("id") id: String): Response<Unit>
     @GET("atenciones/mias") suspend fun misAtenciones(): List<Atencion>
     @POST("atenciones") suspend fun pedirAtencion(@Body p: SolicitudAtencionPeticion): Creada
+
+    // Catálogo sin señal (ColaCatalogo.kt)
+    @GET("catalogo/sin-senal") suspend fun catalogoSinSenal(): CatalogoDescarga
+    @POST("catalogo/cambios") suspend fun subirCambio(@Body p: CambioPeticion): CambioRespuesta
+    @Multipart @POST("productos/{id}/fotos") suspend fun subirFoto(@Path("id") id: String, @Part archivo: MultipartBody.Part, @Part("clave") clave: RequestBody): FotoSubida
+    @PUT("productos/{id}/fotos/orden") suspend fun ordenarFotos(@Path("id") id: String, @Body p: OrdenFotosPeticion): Response<Unit>
+    @DELETE("productos/{id}/fotos/{foto}") suspend fun quitarFoto(@Path("id") id: String, @Path("foto") foto: String): Response<Unit>
+}
+
+data class FotoSubida(val id: String = "", val orden: Int = 0)
+data class OrdenFotosPeticion(val ids: List<String>, val portadaBase: String?)
+
+/** El catálogo sin señal contra la API real, con la sesión de [Red]. */
+object ClienteCatalogoApi : ClienteCatalogo {
+    override suspend fun descargar() = Red.api.catalogoSinSenal()
+    override suspend fun cambio(p: CambioPeticion) = Red.api.subirCambio(p)
+    override suspend fun subirFoto(productoId: String, clave: String, bytes: ByteArray): String {
+        val parte = MultipartBody.Part.createFormData("archivo", "foto.jpg", bytes.toRequestBody("image/jpeg".toMediaType()))
+        return Red.api.subirFoto(productoId, parte, clave.toRequestBody("text/plain".toMediaType())).id
+    }
+    override suspend fun portada(productoId: String, fotoId: String, portadaBase: String?) = Red.exigir(Red.api.ordenarFotos(productoId, OrdenFotosPeticion(listOf(fotoId), portadaBase)))
+    override suspend fun quitarFoto(productoId: String, fotoId: String) = Red.exigir(Red.api.quitarFoto(productoId, fotoId))
 }
 
 /** Error de la API traducido para la pantalla. [estado] 0 es sin conexión. */
