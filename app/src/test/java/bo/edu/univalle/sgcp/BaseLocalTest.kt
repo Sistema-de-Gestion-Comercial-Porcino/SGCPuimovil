@@ -56,4 +56,19 @@ class BaseLocalTest {
         assertEquals(listOf("e1"), dao.entregas().map { it.id })
         base.close()
     }
+
+    /** Lo que vio la otra sesión en el emulador: una entrega ya confirmada seguía en la lista aunque se descargara de nuevo. */
+    @Test fun unaEntregaYaConfirmadaSeVaAlVolverADescargar() = runTest {
+        context.deleteDatabase("prueba.db")
+        val base = abrir()
+        val dao = base.reparto()
+        fun entrega(id: String) = EntregaLocal(id, 1, "PED-$id", null, "Cliente", "", "", "2026-11-14T12:00:00Z", "", 0)
+        dao.reemplazarDescarga(listOf(entrega("e1"), entrega("e2")))
+        AlmacenPendientesRoom(dao).guardar(captura) // captura sobre e1
+        dao.actualizarEstado(captura.clave, Confirmada.nombre, "r1", "2026-11-14T16:00:00Z", null)
+        dao.reemplazarDescarga(listOf(entrega("e3")))
+        assertEquals(listOf("e3"), dao.entregas().map { it.id })
+        assertEquals(1, dao.capturas().size) // la captura confirmada sigue en el historial
+        base.close()
+    }
 }
