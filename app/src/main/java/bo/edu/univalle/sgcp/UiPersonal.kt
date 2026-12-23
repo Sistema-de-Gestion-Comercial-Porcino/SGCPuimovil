@@ -557,9 +557,13 @@ fun PedidoDetalle(id: String, perfil: Perfil?) {
                 Tarjeta {
                     if (p.descuentoFidelidad > 0) Dato("Descuento por fidelidad", "${Montos.cantidad(p.descuentoFidelidad)} %")
                     if (p.descuentoCupon > 0) Dato("Descuento por cupón", "${Montos.cantidad(p.descuentoCupon)} %")
+                    if (p.descuentos > 0) {
+                        Dato("Total de productos", Montos.bs(p.total))
+                        Dato("Descuentos", "− ${Montos.bs(p.descuentos)}")
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(Montos.bs(p.total), style = estiloMonto)
+                        Text(if (p.descuentos > 0) "Total a pagar" else "Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(Montos.bs(p.totalAPagar), style = estiloMonto)
                     }
                 }
             }

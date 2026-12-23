@@ -78,8 +78,13 @@ data class Pedido(
     val estadoPreparacion: String = "", val estadoEntrega: String = "", val entregaId: String? = null, val condicionPago: String = "",
     val clienteId: String = "", val cliente: String = "", val cotizacionId: String? = null, val cotizacion: String? = null,
     val motivoCancelacion: String = "", val descuentoFidelidad: Double = 0.0, val descuentoCupon: Double = 0.0,
-    val codigoSeguimiento: String? = null, val total: Double = 0.0, val detalles: List<LineaPedido> = emptyList()
-)
+    val codigoSeguimiento: String? = null, val total: Double = 0.0, val detalles: List<LineaPedido> = emptyList(),
+    /** Lo que restan fidelización, oferta, cupón o un acuerdo (API v6.1.19). Con una API anterior llega 0 y se muestra el total como antes. */
+    val descuentos: Double = 0.0
+) {
+    /** Lo que el cliente paga por el pedido: el total de productos menos los descuentos. */
+    val totalAPagar: Double get() = total - descuentos
+}
 data class Cliente(
     val id: String = "", val nombre: String = "", val tipo: String = "", val identificacionFiscal: String = "", val telefono: String = "",
     val direccion: String = "", val correo: String = "", val condicionHabitual: String = "", val activo: Boolean = true,
